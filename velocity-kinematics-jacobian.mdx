@@ -1081,6 +1081,173 @@ As the arm stretches ($\theta_2 \to 0°$), $\det(J)$ falls to zero and the entri
 Plan paths that stay well inside the workspace, where the hand moves easily in every direction. A path along the edge, or close to a singularity, gains a little reach and loses control and safety margin.
 :::
 
+## Engineering problems
+
+<InArticleAd />
+
+Problems 1, 2 and 4 use an assembly SCARA with $l_1 = 0.325$ m and $l_2 = 0.275$ m (0.6 m reach). Its two arm joints turn in a horizontal plane, so the planar Jacobian of this lesson applies as it is. Problem 3 uses an arm in a vertical plane, where gravity counts.
+
+### Problem 1: Tool velocity of a SCARA
+
+The controller of a SCARA reads the joint speeds from the encoders and must report how fast the tool moves over a circuit board, and in which direction.
+
+```text title="Problem 1: the pose, top view"
+            ● tool
+            │ l2, θ2 = 60°
+     elbow  ●
+          ╱
+         ╱ l1, θ1 = 30°
+  base  ●───────────► x
+```
+
+**Given:**
+- $l_1 = 0.325$ m, $l_2 = 0.275$ m
+- $\theta_1 = 30°$, $\theta_2 = 60°$
+- $\dot{\theta}_1 = 1.5$ rad/s, $\dot{\theta}_2 = -2.0$ rad/s
+
+**Find:** the Jacobian, the tool velocity and speed, $\det(J)$ and the condition number.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **Angles.** $\theta_1 + \theta_2 = 90°$: $s_1 = 0.5$, $c_1 = 0.8660$, $s_{12} = 1$, $c_{12} = 0$. ✅
+
+2. **Jacobian.**
+
+   $$J = \begin{bmatrix} -0.325(0.5) - 0.275(1) & -0.275(1) \\ 0.325(0.866) + 0 & 0 \end{bmatrix} = \begin{bmatrix} -0.4375 & -0.2750 \\ 0.2815 & 0 \end{bmatrix}$$ ✅
+
+3. **Tool velocity.** $\dot{x} = -0.4375(1.5) - 0.2750(-2.0) = -0.656 + 0.550 = -0.106$ m/s and $\dot{y} = 0.2815(1.5) = 0.422$ m/s. The speed is $\sqrt{0.106^2 + 0.422^2} = 0.435$ m/s. ✅
+
+4. **Determinant and condition number.** $\det(J) = 0 - (-0.2750)(0.2815) = 0.0774$, equal to $l_1 l_2 \sin 60° = 0.0774$. The singular values of $J$ are 0.573 and 0.135, so $\kappa = 4.24$. ✅
+
+5. **Answer and check.** <span data-check="-0.106" data-unit="m/s" data-label="Tool velocity in x" /> <span data-check="0.422" data-unit="m/s" data-label="Tool velocity in y" /> <span data-check="0.435" data-unit="m/s" data-label="Tool speed" /> <span data-check="0.0774" data-unit="m²" data-label="det J" /> <span data-check="4.24" data-unit="" data-label="Condition number" /> Check column 2 by eye: link 2 points along $+y$, so turning it alone swings the tool along $x$, and $-2.0$ rad/s moves it $+0.55$ m/s. Joint 1 adds $-0.656$ m/s, and the two nearly cancel in $x$. With $\kappa = 4.24$ the pose is far from a singularity. ✅
+
+</Steps>
+
+</details>
+
+### Problem 2: Running out of elbow speed
+
+The same SCARA must push a part straight out from its base into a deep fixture at a steady 0.5 m/s. Near full reach the arm is almost straight, and the elbow motor has a speed limit.
+
+```text title="Problem 2: moving straight out"
+  base ●──────────────●═════► tool, 0.5 m/s
+       │◄──── r ─────►│
+       │◄─── 0.600 m full reach ──►│
+```
+
+**Given:**
+- $l_1 = 0.325$ m, $l_2 = 0.275$ m
+- Tool speed straight out from the base $\dot{r} = 0.5$ m/s
+- Elbow speed limit 420 deg/s
+- From $r^2 = l_1^2 + l_2^2 + 2 l_1 l_2 \cos\theta_2$: $|\dot{\theta}_2| = r \dot{r} / (l_1 l_2 \sin\theta_2)$
+
+**Find:** the elbow speed at $r = 0.50$ m and at $r = 0.58$ m, and the distance $r$ at which the elbow reaches its limit.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **At 0.50 m.** $\cos\theta_2 = (0.25 - 0.1056 - 0.0756) / 0.1788 = 0.3846$, so $\theta_2 = 67.38°$. $|\dot{\theta}_2| = 0.50 \times 0.5 / (0.0894 \times 0.9231) = 3.03$ rad/s = 174 deg/s. ✅
+
+2. **At 0.58 m.** $\theta_2 = 29.78°$, $|\dot{\theta}_2| = 0.29 / (0.0894 \times 0.4966) = 6.53$ rad/s = 374 deg/s. ✅
+
+3. **The limit.** Solve $r \times 0.5 / (0.0894 \sin\theta_2(r)) = 7.33$ rad/s numerically: $r = 0.584$ m, where $\theta_2 = 26.5°$. ✅
+
+4. **Answer and check.** <span data-check="174" data-unit="deg/s" data-label="Elbow speed at 0.50 m" /> <span data-check="374" data-unit="deg/s" data-label="Elbow speed at 0.58 m" /> <span data-check="0.584" data-unit="m" data-tol="0.002" data-label="Distance at the elbow limit" /> The denominator $l_1 l_2 \sin\theta_2$ is $\det(J)$, so the speed grows without limit as the arm straightens. The tool can keep 0.5 m/s only until 16 mm before full reach. Put the fixture so the end of the push is at 0.54 to 0.57 m (5 to 10% inside the reach), or slow the push near the end. ✅
+
+</Steps>
+
+</details>
+
+### Problem 3: Pressing a bearing
+
+A two-link arm in a vertical plane presses a bearing into its housing. The motors must hold the arm up and push down at the same time. The joint torques decide the motor and the gearbox.
+
+```text title="Problem 3: the press pose, side view"
+           ● elbow, θ2 = -90°
+          ╱ ╲
+     L1  ╱   ╲  L2
+        ╱     ● tool, 120 N down
+  θ1   ╱    ┌───┐
+  60° ●     │ ▼ │ bearing housing
+ ─────┴─────┴───┴──────
+```
+
+**Given:**
+- $L_1 = 0.45$ m, $L_2 = 0.40$ m; $\theta_1 = 60°$, $\theta_2 = -90°$
+- Press force of the tool on the bearing $\mathbf{F} = (0, -120)$ N
+- Link 1: 4.0 kg, link 2: 2.5 kg, each at its middle; press tool 1.5 kg at the tip; $g = 9.81$ m/s²
+
+**Find:** the joint torques for the press force alone, for the weights alone, and in total.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **Jacobian at the pose.** $\theta_1 + \theta_2 = -30°$:
+
+   $$J = \begin{bmatrix} -0.3897 + 0.2000 & 0.2000 \\ 0.2250 + 0.3464 & 0.3464 \end{bmatrix} = \begin{bmatrix} -0.1897 & 0.2000 \\ 0.5714 & 0.3464 \end{bmatrix}$$ ✅
+
+2. **Press force.** $\boldsymbol{\tau} = J^T \mathbf{F}$: $\tau_1 = 0.5714 \times (-120) = -68.6$ N·m and $\tau_2 = 0.3464 \times (-120) = -41.6$ N·m. Only the bottom row counts, because the force is vertical: it is the horizontal distance of the tool from each joint. ✅
+
+3. **Weights.** The motors push each mass up with its weight. Horizontal distances from the shoulder: link 1 centre 0.1125 m, link 2 centre 0.3982 m, tool 0.5714 m. $\tau_1 = 9.81(4.0 \times 0.1125 + 2.5 \times 0.3982 + 1.5 \times 0.5714) = 22.6$ N·m. From the elbow: 0.1732 m and 0.3464 m, so $\tau_2 = 9.81(2.5 \times 0.1732 + 1.5 \times 0.3464) = 9.3$ N·m. ✅
+
+4. **Total.** $\tau_1 = -68.6 + 22.6 = -46.0$ N·m and $\tau_2 = -41.6 + 9.3 = -32.2$ N·m. ✅
+
+5. **Answer and check.** <span data-check="-68.6" data-unit="N·m" data-label="Shoulder torque, press only" /> <span data-check="-41.6" data-unit="N·m" data-label="Elbow torque, press only" /> <span data-check="-46.0" data-unit="N·m" data-label="Shoulder torque in total" /> <span data-check="-32.2" data-unit="N·m" data-label="Elbow torque in total" /> The weight of the arm helps the press, so the total is smaller than the press alone. When the bearing is in and the tool lifts off, the shoulder torque swings from $-46.0$ to $+22.6$ N·m: it changes sign, and any backlash in the gearbox shows as a small drop of the tool at that moment. ✅
+
+</Steps>
+
+</details>
+
+### Problem 4: Encoder counts and tool resolution
+
+The SCARA maker measures each joint with a 17-bit encoder on the motor, behind the gearbox. A cheaper design would put a 12-bit magnetic encoder on the output shaft of joint 1. The Jacobian turns one encoder count into a tool motion.
+
+```text title="Problem 4: where the encoder sits"
+  ┌─────────┐  ┌─────┐  ┌──────┐
+  │ encoder ├─►│motor├─►│ gear ├─► joint
+  │ 17-bit  │  │     │  │ 80:1 │
+  └─────────┘  └─────┘  └──────┘
+```
+
+**Given:**
+- Pose of Problem 1: the columns of $J$ have lengths 0.5202 m (joint 1) and 0.275 m (joint 2)
+- Joint 1: 17-bit motor encoder ($2^{17} = 131{,}072$ counts a turn), gearbox 80:1
+- Joint 2: 17-bit motor encoder, gearbox 50:1
+- Option: 12-bit encoder (4096 counts) on the output of joint 1
+- Gearbox backlash: 1 arcmin at each joint
+
+**Find:** the tool step for one count of joint 1 and of joint 2, the worst step with one count on both, the step of the 12-bit option at full reach (0.6 m), the bits a joint encoder needs for 0.01 mm at full reach, and the worst tool error from the backlash.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **Joint angle per count.** Joint 1: $2\pi / (131{,}072 \times 80) = 5.99 \times 10^{-7}$ rad. Joint 2: $2\pi / (131{,}072 \times 50) = 9.59 \times 10^{-7}$ rad. ✅
+
+2. **Tool step.** One count moves the tool by the column length times the angle: $0.5202 \times 5.99 \times 10^{-7} = 0.312$ µm and $0.275 \times 9.59 \times 10^{-7} = 0.264$ µm. ✅
+
+3. **Both together.** The worst of the four sign pairs of $J \, \delta\mathbf{q}$ is 0.552 µm. ✅
+
+4. **12-bit option.** $0.6 \times 2\pi / 4096 = 0.920$ mm per count at full reach. ✅
+
+5. **Bits for 0.01 mm.** $\log_2(2\pi \times 0.6 / 0.00001) = 18.5$, so 19 bits on the joint. ✅
+
+6. **Backlash.** 1 arcmin $= 2.91 \times 10^{-4}$ rad at each joint; the worst sign pair of $J \, \delta\mathbf{q}$ is 0.223 mm. ✅
+
+7. **Answer and check.** <span data-check="0.312" data-unit="µm" data-label="Tool step, one count of joint 1" /> <span data-check="0.264" data-unit="µm" data-label="Tool step, one count of joint 2" /> <span data-check="0.552" data-unit="µm" data-label="Worst step, both joints" /> <span data-check="0.920" data-unit="mm" data-label="Step of the 12-bit option" /> <span data-check="19" data-unit="bits" data-tol="0" data-label="Bits for 0.01 mm" /> <span data-check="0.223" data-unit="mm" data-label="Worst error from backlash" /> The motor encoders resolve far finer than the tool can be placed: the backlash is 400 times larger, and the motor encoder cannot see it because it sits before the gearbox. The 12-bit encoder on the output sees the backlash, but its 0.92 mm step is too coarse for board assembly. A maker uses both: the motor encoder for the speed loop, an output encoder of 19 bits or more where accuracy matters. ✅
+
+</Steps>
+
+</details>
+
 ## Summary
 
 <InArticleAd />
