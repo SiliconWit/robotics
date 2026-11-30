@@ -892,6 +892,177 @@ It could do the task, but its frame would fill the space above the cell, and it 
 - **Reachable taken as dexterous:** the hand may reach a point and still be unable to hold the tool at the needed angle.
 :::
 
+## Engineering problems
+
+<InArticleAd />
+
+The problems use real cells: a screw-driving SCARA, a palletiser, a machine-tending arm and the board cell of this lesson. Work each one before you open the solution.
+
+### Problem 1: Joint limits and a screw feeder
+
+A SCARA drives screws into circuit boards. To keep the cell small, the integrator put the screw feeder close to the robot base. The arm can reach 0.6 m, so everyone expected the feeder to be easy. The joint limits decide.
+
+```text title="Problem 1: the cell from above"
+        top view, not to scale
+                  ● fixture (0.40, 0.20)
+   ┌──────┐  ● feeder (0.15, 0.05)
+   │ base │
+   └──────┘
+                ● tray (0.20, -0.45)
+```
+
+**Given:**
+- Link lengths $l_1 = 0.325$ m, $l_2 = 0.275$ m
+- Shoulder limit $\theta_1$ from $-132°$ to $+132°$
+- Elbow limit $\theta_2$ from $-145°$ to $+145°$
+- Stations in metres from the base axis: feeder (0.15, 0.05), fixture (0.40, 0.20), tray (0.20, -0.45)
+
+**Find:** the largest reach, the radius of the hole around the base without limits and with the elbow limit, the distance of the feeder from the base, and how far the feeder must move away from the base.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **Largest reach.** The arm stretched straight: $r_{\max} = l_1 + l_2 = 0.325 + 0.275 = 0.600$ m. ✅
+
+2. **Hole with no limits.** Link 2 folded fully back: $r_{\min} = |l_1 - l_2| = 0.050$ m. That needs $\theta_2 = 180°$. ✅
+
+3. **Hole with the elbow limit.** The elbow folds only to $145°$. The law of cosines gives the nearest point the tool can reach:
+
+   $$r = \sqrt{l_1^2 + l_2^2 + 2 l_1 l_2 \cos 145°} = \sqrt{0.1056 + 0.0756 - 0.1464} = 0.187 \text{ m}$$ ✅
+
+4. **Distance of each station.** $r = \sqrt{x^2 + y^2}$: feeder 0.158 m, fixture 0.447 m, tray 0.492 m. ✅
+
+5. **Check the feeder with inverse kinematics.** $c_2 = (0.158^2 - 0.325^2 - 0.275^2) / (2 \times 0.325 \times 0.275) = -0.874$, so $\theta_2 = \pm 150.9°$. Both answers pass the $145°$ limit. The fixture needs $\theta_2 = \pm 84.0°$ and the tray $\pm 70.0°$, both inside the limits, and each has a shoulder angle inside $\pm 132°$. ✅
+
+6. **Answer and check.** <span data-check="0.600" data-unit="m" data-label="Largest reach" /> <span data-check="0.050" data-unit="m" data-label="Hole radius without limits" /> <span data-check="0.187" data-unit="m" data-label="Hole radius with the elbow limit" /> <span data-check="0.158" data-unit="m" data-label="Distance of the feeder" /> <span data-check="28.5" data-unit="mm" data-label="Least move of the feeder" /> The feeder must move at least $187 - 158 = 28.5$ mm outward along the same line. Put it at 0.20 m, about (0.190, 0.063) m, to keep a margin from the elbow stop. A reach check alone would have passed the feeder, because $0.158 > 0.050$. ✅
+
+</Steps>
+
+</details>
+
+### Problem 2: Reach for a palletiser
+
+A palletiser takes cartons from a conveyor and stacks them on a pallet. The cartons stay flat and turn only about the vertical axis. The maker offers the same robot with a reach of 1.4 m, 1.6 m or 2.0 m.
+
+```text title="Problem 2: the cell from above"
+   conveyor   ┌──────────────┐
+   ┌──┐       │ pallet       │
+   │● │ pick  │ 1.2 x 0.8 m  │
+   │  │       └──────────────┘
+   │  │            0.5 m
+   └──┘            base ▲
+```
+
+**Given:**
+- Pallet 1.2 m wide and 0.8 m deep, centred in front of the base axis, its near edge 0.5 m from the axis
+- Conveyor pick point at (-0.9, 0.4) m from the base axis
+- Reach margin: 10% over the farthest point, the rule of this lesson
+- Seen from above; the vertical stroke for the stack height is checked on the maker's side-view drawing
+
+**Find:** the number of degrees of freedom the task needs, the distance to the farthest point of the pallet, the reach needed with the margin, the distance to the pick point, and the smallest model that works.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **Degrees of freedom.** The carton moves in $x$, $y$ and $z$ and turns about the vertical axis: 4 DOF. It never tilts, so a 4-axis palletiser fits; a 6-axis arm would add cost and gain nothing. ✅
+
+2. **Farthest point.** The far corners are at $(\pm 0.6, 1.3)$ m: $r = \sqrt{0.6^2 + 1.3^2} = 1.432$ m. ✅
+
+3. **Reach with the margin.** $1.1 \times 1.432 = 1.575$ m. ✅
+
+4. **Pick point.** $\sqrt{0.9^2 + 0.4^2} = 0.985$ m, well inside any of the three models. ✅
+
+5. **Answer and check.** <span data-check="4" data-unit="DOF" data-tol="0" data-label="Degrees of freedom" /> <span data-check="1.432" data-unit="m" data-label="Distance to the far corner" /> <span data-check="1.575" data-unit="m" data-label="Reach needed with the margin" /> <span data-check="0.985" data-unit="m" data-label="Distance to the pick point" /> <span data-check="1.6" data-unit="m" data-tol="0" data-label="Smallest model" /> The 1.4 m model misses the far corners by 32 mm before any margin. The 1.6 m model passes with 1.6% to spare over the needed 1.575 m. Moving the pallet 0.1 m closer brings the far corner to 1.342 m, but with the margin that still needs 1.476 m, so the 1.4 m model stays out. ✅
+
+</Steps>
+
+</details>
+
+### Problem 3: Holding torque at the shoulder and the elbow
+
+An arm loads steel blanks into a lathe. Its shoulder and elbow turn in a vertical plane, so gravity loads both joints. The worst pose is the arm stretched out level: every weight is then at its largest distance from the joint.
+
+```text title="Problem 3: the arm level, side view"
+  shoulder    elbow           tip
+  ┌─┐●══════════●══════════●┌─┐
+  └─┘   0.45 m      0.40 m  └─┘
+       ↓ link 1  ↓ drive ↓ link 2  ↓ load
+```
+
+**Given:**
+- $L_1 = 0.45$ m, $L_2 = 0.40$ m
+- Link 1: 4.0 kg, link 2: 2.5 kg, each with its mass at its middle
+- Elbow drive (motor and gearbox) 1.8 kg at the elbow
+- Gripper 1.0 kg and blank 2.0 kg at the tip
+- Gearbox ratio 100:1 at each joint, efficiency 80%; $g = 9.81$ m/s²
+
+**Find:** the holding torque at the shoulder and at the elbow, and the torque each motor must give through its gearbox.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **Weights.** $mg$: link 1 39.2 N, elbow drive 17.7 N, link 2 24.5 N, gripper and blank 29.4 N. ✅
+
+2. **Shoulder torque.** Each weight times its distance from the shoulder:
+
+   $$\tau_1 = 9.81\,(4.0 \times 0.225 + 1.8 \times 0.45 + 2.5 \times 0.65 + 3.0 \times 0.85) = 8.83 + 7.95 + 15.94 + 25.02 = 57.7 \text{ N·m}$$ ✅
+
+3. **Elbow torque.** Only link 2 and the tip load are beyond the elbow:
+
+   $$\tau_2 = 9.81\,(2.5 \times 0.20 + 3.0 \times 0.40) = 4.91 + 11.77 = 16.7 \text{ N·m}$$ ✅
+
+4. **Motor torques.** Divide by the ratio and by the efficiency: shoulder $57.7 / (100 \times 0.8) = 0.722$ N·m, elbow $16.7 / 80 = 0.208$ N·m. ✅
+
+5. **Answer and check.** <span data-check="57.7" data-unit="N·m" data-label="Holding torque at the shoulder" /> <span data-check="16.7" data-unit="N·m" data-label="Holding torque at the elbow" /> <span data-check="0.722" data-unit="N·m" data-label="Shoulder motor torque" /> <span data-check="0.208" data-unit="N·m" data-label="Elbow motor torque" /> The blank and the gripper give only 25.0 of the 57.7 N·m at the shoulder: 57% is the arm carrying itself, and the elbow drive alone adds 7.9 N·m. Each kilogram saved at the tip saves 8.3 N·m at the shoulder, and each kilogram saved at the elbow saves 4.4 N·m. The motor must hold this torque for as long as the arm waits level, so compare it with the rated torque, not the peak torque. ✅
+
+</Steps>
+
+</details>
+
+### Problem 4: Cycle time, output and payback
+
+The board cell of this lesson now runs. The team timed each part of one cycle with the controller log and must report the output and the time to pay for the cell.
+
+```text title="Problem 4: one cycle"
+ ┌────┬──────┬───────┬────┬─────┬──────┐
+ │pick│camera│inspect│tray│place│return│
+ └────┴──────┴───────┴────┴─────┴──────┘
+```
+
+**Given:**
+- Pick dwell 0.30 s, move to camera 0.65 s, inspect 0.40 s, move to tray 0.60 s, place dwell 0.30 s, return 0.75 s
+- Availability 85% (stops for jams, board changes and faults)
+- Two shifts of 8 h a day; demand 15,000 boards a day
+- Cell cost USD 42,000; it frees one operator a shift, at USD 2,000 a month each with all costs
+- Running cost of the cell (power, parts, service) USD 250 a month
+
+**Find:** the cycle time, the output an hour at full speed and with the availability, the output a day, and the months to pay back the cell.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **Cycle time.** $0.30 + 0.65 + 0.40 + 0.60 + 0.30 + 0.75 = 3.00$ s, inside the 4 s the cell was planned for. ✅
+
+2. **Output an hour.** $3600 / 3.00 = 1200$ boards at full speed; $1200 \times 0.85 = 1020$ boards in a real hour. ✅
+
+3. **Output a day.** $1020 \times 16 = 16{,}320$ boards, above the 15,000 needed. ✅
+
+4. **Payback.** The saving is $2 \times 2000 - 250 = 3750$ USD a month, so $42{,}000 / 3750 = 11.2$ months. ✅
+
+5. **Answer and check.** <span data-check="3.00" data-unit="s" data-label="Cycle time" /> <span data-check="1200" data-unit="boards/h" data-label="Output at full speed" /> <span data-check="1020" data-unit="boards/h" data-label="Output with 85% availability" /> <span data-check="16320" data-unit="boards" data-label="Output a day" /> <span data-check="11.2" data-unit="months" data-label="Payback" /> The arm moves for 2.00 s and waits for 1.00 s. A faster arm saves time only in the moving part; a camera that inspects while the arm carries the board would save up to 0.40 s, 13% of the cycle. Check the margin: at 15,000 boards a day the cell needs only 78% availability, so one bad shift does not miss the order. ✅
+
+</Steps>
+
+</details>
+
 ## Summary
 
 <InArticleAd />
