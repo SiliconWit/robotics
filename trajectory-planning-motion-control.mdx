@@ -989,6 +989,217 @@ A planned trajectory is only a plan until the robot measures what it did. Put an
   </Card>
 </CardGrid>
 
+## Engineering problems
+
+<InArticleAd />
+
+Problems 1 and 2 use the warehouse arm of this lesson (120 deg/s and 300 deg/s² at each joint). Problems 3 to 5 follow one SCARA joint from the motor choice to the encoder and the control loop.
+
+### Problem 1: Trapezoidal move times for a palletiser
+
+The base joint of the warehouse arm turns 150° from the shelf to the conveyor, and 30° between two shelf slots. The cycle budget needs the time of each move.
+
+```text title="Problem 1: speed against time"
+  speed
+  120 ┤    ┌─────────────┐
+      │   ╱               ╲
+      │  ╱                 ╲
+    0 ┼─┴───────────────────┴──► time
+        ta       tc        ta
+```
+
+**Given:**
+- $v_{\max} = 120$ deg/s, $a_{\max} = 300$ deg/s²
+- Moves of 150° and 30°, each from rest to rest
+
+**Find:** the ramp time, the cruise time and the total time of the 150° move; the smallest move that reaches $v_{\max}$; the peak speed and the time of the 30° move.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **Ramp.** $t_a = v_{\max} / a_{\max} = 120 / 300 = 0.4$ s. Each ramp covers $\tfrac{1}{2} \times 120 \times 0.4 = 24°$. ✅
+
+2. **Cruise.** $t_c = 150 / 120 - 0.4 = 0.85$ s, which covers $150 - 48 = 102°$. ✅
+
+3. **Total.** $t_f = 2 \times 0.4 + 0.85 = 1.65$ s. ✅
+
+4. **Smallest move with a cruise.** $v_{\max}^2 / a_{\max} = 120^2 / 300 = 48°$. The 30° move is shorter, so its profile is a triangle. ✅
+
+5. **The 30° move.** $v_{\text{peak}} = \sqrt{300 \times 30} = 94.9$ deg/s and $t_f = 2\sqrt{30 / 300} = 0.632$ s. ✅
+
+6. **Answer and check.** <span data-check="0.4" data-unit="s" data-label="Ramp time" /> <span data-check="0.85" data-unit="s" data-label="Cruise time" /> <span data-check="1.65" data-unit="s" data-label="Time of the 150° move" /> <span data-check="48" data-unit="°" data-label="Smallest move that reaches 120 deg/s" /> <span data-check="94.9" data-unit="deg/s" data-label="Peak speed of the 30° move" /> <span data-check="0.632" data-unit="s" data-label="Time of the 30° move" /> Check by area: the trapezoid holds $120 \times (0.85 + 0.4) = 150°$ and the triangle $\tfrac{1}{2} \times 94.9 \times 0.632 = 30.0°$. A move 5 times shorter takes only 2.6 times less time, because short moves spend all their time speeding up and slowing down. ✅
+
+</Steps>
+
+</details>
+
+### Problem 2: The price of an S-curve
+
+The arm carries jars of sauce, and a trapezoidal profile makes them slop at each corner. The controller has an S-curve mode with a jerk limit.
+
+```text title="Problem 2: rounded corners"
+  speed
+  120 ┤     ╭───────────╮
+      │    ╱             ╲
+      │  ╭╯               ╰╮
+    0 ┼──╯                 ╰──► time
+```
+
+**Given:**
+- The 150° move of Problem 1, $v_{\max} = 120$ deg/s, $a_{\max} = 300$ deg/s²
+- Jerk limit $j_{\max} = 1500$ deg/s³
+
+**Find:** the time of each jerk ramp, the time at constant acceleration, the time to reach 120 deg/s, the total time of the move, and the extra time over the trapezoid.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **Jerk ramp.** The acceleration rises from 0 to 300 deg/s² in $t_j = a_{\max} / j_{\max} = 300 / 1500 = 0.2$ s. ✅
+
+2. **Constant acceleration.** The two jerk ramps (up and down) add $a_{\max} t_j = 300 \times 0.2 = 60$ deg/s together. The other 60 deg/s come at full acceleration: $60 / 300 = 0.2$ s. Since $v_{\max} = 120 \geq a_{\max}^2 / j_{\max} = 60$ deg/s, the acceleration does reach 300 deg/s². ✅
+
+3. **Speed-up.** $0.2 + 0.2 + 0.2 = 0.6$ s. The profile is symmetric, so the joint covers $120 \times 0.6 / 2 = 36°$ while it speeds up. ✅
+
+4. **Cruise and total.** Cruise $(150 - 2 \times 36) / 120 = 0.65$ s; total $0.6 + 0.65 + 0.6 = 1.85$ s. The short form is $T = \Delta q / v + v / a + a / j = 1.25 + 0.4 + 0.2 = 1.85$ s. ✅
+
+5. **Answer and check.** <span data-check="0.2" data-unit="s" data-label="Jerk ramp time" /> <span data-check="0.2" data-unit="s" data-label="Time at constant acceleration" /> <span data-check="0.6" data-unit="s" data-label="Time to reach 120 deg/s" /> <span data-check="1.85" data-unit="s" data-label="Time of the S-curve move" /> <span data-check="0.2" data-unit="s" data-label="Extra time over the trapezoid" /> The S-curve costs exactly one jerk time, 0.2 s, or 12% of this move. A higher jerk limit costs less time and gives the jars less protection. Integrating the jerk numerically gives the same 1.85 s. ✅
+
+</Steps>
+
+</details>
+
+### Problem 3: Motor and gearbox for a SCARA joint
+
+A SCARA shoulder joint makes a 90° move out and back, again and again. The designer has a 200 W servo motor and must choose the ratio of a strain-wave gearbox, then check the motor torque.
+
+```text title="Problem 3: the drive"
+  ┌───────┐   ┌──────────┐   ┌──────────┐
+  │ servo ├──►│ gearbox  ├──►│ arm and  │
+  │ 200 W │   │  N : 1   │   │ payload  │
+  └───────┘   └──────────┘   └──────────┘
+```
+
+**Given:**
+- Load inertia about the joint $J_L = 0.60$ kg·m² (arm and payload)
+- Move: 90°, $v_{\max} = 360$ deg/s, $a_{\max} = 1800$ deg/s²; then a 0.2 s dwell; then back; then a 0.2 s dwell
+- Motor: rotor inertia $J_m = 1.4 \times 10^{-5}$ kg·m², rated torque 0.637 N·m, peak 1.91 N·m, top speed used 5000 rpm
+- Gearbox ratios on offer: 50, 80 and 100; rule: $J_L / (N^2 J_m) \leq 10$
+- Friction at the motor 0.03 N·m while moving; treat the gearbox as ideal for inertia; the joint axis is vertical, so no gravity torque
+
+**Find:** the range of $N$ the two limits allow, the ratio to choose, the motor torque while speeding up and while slowing down, and the rms torque over one cycle.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **Inertia limit.** $N \geq \sqrt{J_L / (10 J_m)} = \sqrt{0.60 / 1.4 \times 10^{-4}} = 65.5$. ✅
+
+2. **Speed limit.** 360 deg/s is 60 rpm at the joint, so $N \leq 5000 / 60 = 83.3$. Only 80 fits: inertia ratio 6.7, motor speed 4800 rpm. (50 gives a ratio of 17; 100 needs 6000 rpm.) ✅
+
+3. **Move timing.** $t_a = 360 / 1800 = 0.2$ s, cruise $90 / 360 - 0.2 = 0.05$ s, move 0.45 s, cycle $2 \times 0.45 + 2 \times 0.2 = 1.3$ s. ✅
+
+4. **Torque.** Inertia at the motor $J = 1.4 \times 10^{-5} + 0.60 / 80^2 = 1.078 \times 10^{-4}$ kg·m². Motor acceleration $1800 \times \pi / 180 \times 80 = 2513$ rad/s². $J \alpha = 0.271$ N·m. Speeding up: $0.271 + 0.03 = 0.301$ N·m; slowing down: $-0.271 + 0.03 = -0.241$ N·m; cruising 0.03 N·m. ✅
+
+5. **rms torque.** $T_{\text{rms}} = \sqrt{2(0.301^2 \times 0.2 + 0.03^2 \times 0.05 + 0.241^2 \times 0.2) / 1.3} = 0.214$ N·m. ✅
+
+6. **Answer and check.** <span data-check="65.5" data-unit="" data-label="Smallest ratio for inertia" /> <span data-check="83.3" data-unit="" data-label="Largest ratio for speed" /> <span data-check="80" data-unit="" data-tol="0" data-label="Ratio chosen" /> <span data-check="0.301" data-unit="N·m" data-label="Torque while speeding up" /> <span data-check="-0.241" data-unit="N·m" data-label="Torque while slowing down" /> <span data-check="0.214" data-unit="N·m" data-label="rms torque" /> The rms torque is 34% of the rated torque and the peak is 16% of the peak rating, so heat is no problem. The motor size here is set by inertia and speed, not torque: a smaller motor with less rotor inertia would break the inertia rule at any ratio the speed allows. ✅
+
+</Steps>
+
+</details>
+
+### Problem 4: Counting encoder edges
+
+The servo of Problem 3 has an incremental encoder with 2500 lines and two channels, A and B, a quarter period apart. The drive board counts every edge of both channels. The firmware writer must decide how the microcontroller counts.
+
+```text title="Problem 4: two channels"
+  A  ┌──┐  ┌──┐  ┌──┐
+   ──┘  └──┘  └──┘  └──
+  B    ┌──┐  ┌──┐  ┌──┐
+   ────┘  └──┘  └──┘  └
+```
+
+**Given:**
+- 2500 lines a turn, 4x decoding; motor at 4800 rpm (Problem 3)
+- Gearbox 80:1; tool 0.6 m from the joint at full reach
+- Option 1: a hardware timer in encoder mode; option 2: a pin interrupt that needs 2 µs for each edge
+
+**Find:** the counts per motor turn, the count rate at full speed, the time between edges, the frequency of channel A, and the tool step for one count at full reach.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **Counts per turn.** $2500 \times 4 = 10{,}000$. ✅
+
+2. **Count rate.** $4800 / 60 = 80$ turns a second, so $80 \times 10{,}000 = 800{,}000$ counts a second. ✅
+
+3. **Edge spacing and channel frequency.** $1 / 800{,}000 = 1.25$ µs between edges; channel A has $2500 \times 80 = 200$ kHz. ✅
+
+4. **Tool step.** One count is $2\pi / (10{,}000 \times 80) = 7.85 \times 10^{-6}$ rad at the joint, so $0.6 \times 7.85 \times 10^{-6} = 4.71$ µm at the tool. ✅
+
+5. **Answer and check.** <span data-check="10000" data-unit="counts" data-label="Counts per motor turn" /> <span data-check="800000" data-unit="counts/s" data-label="Count rate at full speed" /> <span data-check="1.25" data-unit="µs" data-label="Time between edges" /> <span data-check="200" data-unit="kHz" data-label="Frequency of channel A" /> <span data-check="4.71" data-unit="µm" data-label="Tool step per count" /> The interrupt needs 2 µs for an edge that comes every 1.25 µs, so it loses counts at full speed and the arm slowly loses its position. Use the timer in encoder mode, which counts in hardware, and set its input filter shorter than about 1 µs, or it drops edges too. A 4.71 µm step is much finer than the gearbox backlash, so the encoder is not what limits accuracy. ✅
+
+</Steps>
+
+</details>
+
+### Problem 5: Tuning a joint loop from its model
+
+The SCARA elbow runs a position loop at the motor. Seen from the motor, the joint is a pure inertia with a small constant load from the cable bundle. The designer tunes a PD loop from the model, then checks what the load does.
+
+```text title="Problem 5: the loop"
+     ┌───┐ e ┌────┐ u ┌────────┐ θ
+ ref►│ Σ ├──►│ PD ├──►│1/(J s²)├─┬─►
+     └─┬─┘   └────┘   └────────┘ │
+       └─────────────────────────┘
+```
+
+**Given:**
+- Inertia at the motor $J = 4.0 \times 10^{-5}$ kg·m²; model $J \ddot{\theta} = u - T_{\text{load}}$
+- PD law $u = K_p e - K_d \dot{\theta}$; aims: overshoot at most 5%, settling to 2% in about 50 ms
+- Choose $\zeta = 0.7$ and $\omega_n = 4 / (\zeta T_s)$; then $K_p = J \omega_n^2$, $K_d = 2 \zeta \omega_n J$
+- Load torque 0.05 N·m at the motor; gearbox 80:1; tool 0.275 m from the elbow
+- Integral option: $K_i = K_p \omega_n / 10$
+
+**Find:** $\omega_n$, $K_p$ and $K_d$; the steady error under the load at the joint and at the tool; and the overshoot and settling time with the integral term, from a simulation.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **Natural frequency.** $\omega_n = 4 / (0.7 \times 0.05) = 114.3$ rad/s. ✅
+
+2. **Gains.** $K_p = 4.0 \times 10^{-5} \times 114.3^2 = 0.522$ N·m/rad and $K_d = 2 \times 0.7 \times 114.3 \times 4.0 \times 10^{-5} = 0.0064$ N·m·s/rad. The overshoot is $e^{-\zeta\pi/\sqrt{1-\zeta^2}} = 4.6\%$; the simulation settles in 52 ms. ✅
+
+3. **Error under the load.** At rest $K_p e = T_{\text{load}}$, so $e = 0.05 / 0.522 = 0.0957$ rad at the motor, $5.48 / 80 = 0.0685°$ at the joint, and $0.275 \times 0.0957 / 80 = 0.329$ mm at the tool. ✅
+
+4. **With the integral term.** $K_i = 0.522 \times 114.3 / 10 = 5.97$ N·m/(rad·s). The simulation below gives zero steady error, 12% overshoot and 130 ms to settle within 2%:
+
+   ```python
+   J, Kp, Kd, Ki, Tl = 4.0e-5, 0.522, 0.0064, 5.97, 0.05
+   ref = 80 * 3.14159 / 180       # 1 degree at the joint, in motor rad
+   x = v = I = 0.0; dt = 1e-6
+   for k in range(int(0.5 / dt)):
+       e = ref - x; I += e * dt
+       u = Kp * e - Kd * v + Ki * I
+       v += (u - Tl) / J * dt; x += v * dt
+   ```
+   ✅
+
+5. **Answer and check.** <span data-check="114.3" data-unit="rad/s" data-label="Natural frequency" /> <span data-check="0.522" data-unit="N·m/rad" data-label="Kp" /> <span data-check="0.0064" data-unit="N·m·s/rad" data-label="Kd" /> <span data-check="0.0685" data-unit="°" data-label="Joint error under the load" /> <span data-check="0.329" data-unit="mm" data-label="Tool error under the load" /> <span data-check="12" data-unit="%" data-tol="1" data-label="Overshoot with the integral term" /> <span data-check="130" data-unit="ms" data-tol="10" data-label="Settling time with the integral term" /> A third of a millimetre at the tool is too much for board assembly, so the integral term is needed; it costs overshoot and time. Check the model before you trust the gains: the real joint has a flexible gearbox and a sample time, and $\omega_n = 114$ rad/s (18 Hz) must stay well below the first resonance of the arm. ✅
+
+</Steps>
+
+</details>
+
 ## Summary
 
 <InArticleAd />
