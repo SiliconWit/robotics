@@ -866,6 +866,163 @@ Each of the three forms has a place. Choose by what the number is used for.
 | Easy for a person to read | No | Partly | Yes |
 :::
 
+## Engineering problems
+
+<InArticleAd />
+
+All quaternions here are in $[w, x, y, z]$ order, Hamilton convention, as in this lesson. SciPy prints $[x, y, z, w]$, so reorder before you compare.
+
+### Problem 1: Turn a part with one quaternion
+
+A sorting cell picks parts from a belt, and the barcode must face the scanner before the part goes into its bin. The gripper wrist does this with one turn of $120°$ about the diagonal axis of the part frame. The scanner needs to know where the barcode will be.
+
+```text title="Problem 1: the part frame"
+        z
+        │   ● axis (1, 1, 1)
+        │  ╱
+        │ ╱   turn 120°
+        └─────── y
+       ╱
+      x   barcode at (40, 0, 10) mm
+```
+
+**Given:**
+- Axis $\hat{\mathbf{n}} = (1, 1, 1)/\sqrt{3}$, angle $\theta = 120°$
+- Barcode centre at $\mathbf{p} = (40, 0, 10)$ mm from the grip point, in the part frame
+
+**Find:** the quaternion of the turn, the position of the barcode after the turn, and the result of three such turns in a row.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **The quaternion.** $w = \cos 60° = 0.5$; each vector part is $\sin 60° / \sqrt{3} = 0.866 / 1.732 = 0.5$. So $\mathbf{q} = [0.5, 0.5, 0.5, 0.5]$, and its length is $\sqrt{4 \times 0.25} = 1$. ✅
+
+2. **First product.** Write the point as $\mathbf{p}' = [0, 40, 0, 10]$. With the 16-term rule: $\mathbf{q} \otimes \mathbf{p}' = [-25, 25, 15, -15]$. ✅
+
+3. **Second product.** Multiply by $\mathbf{q}^* = [0.5, -0.5, -0.5, -0.5]$ on the right: $[-25, 25, 15, -15] \otimes \mathbf{q}^* = [0, 10, 40, 0]$. The scalar part is zero, as it must be for a turned vector. ✅
+
+4. **Three turns.** $\mathbf{q} \otimes \mathbf{q} = [-0.5, 0.5, 0.5, 0.5]$ and $\mathbf{q}^3 = [-1, 0, 0, 0]$: a turn of $360°$. It is $-[1, 0, 0, 0]$, the same orientation as no turn at all (the double cover). ✅
+
+5. **Answer and check.** <span data-check="0.5" data-unit="" data-tol="0.01" data-label="w of the quaternion" /> <span data-check="10" data-unit="mm" data-tol="0.1" data-label="Barcode x after the turn" /> <span data-check="40" data-unit="mm" data-tol="0.1" data-label="Barcode y after the turn" /> <span data-check="0" data-unit="mm" data-tol="0.1" data-label="Barcode z after the turn" /> The barcode moves to (10, 40, 0) mm. This turn sends $x$ to $y$, $y$ to $z$ and $z$ to $x$, so $(40, 0, 10)$ becomes $(10, 40, 0)$ by inspection. The distance from the grip point stays $\sqrt{40^2 + 10^2} = 41.2$ mm, as any turn must keep it. ✅
+
+</Steps>
+
+</details>
+
+### Problem 2: The order of two turns
+
+A screwdriving tool must change its orientation by two turns about the fixed axes of the cell: $90°$ about $Z$ and $90°$ about $X$. Two programmers wrote the two turns in different orders. The tool points along its own $z$ axis, which starts along the cell $Z$ axis.
+
+**Given:**
+- $\mathbf{q}_Z = [0.7071, 0, 0, 0.7071]$ ($90°$ about $Z$)
+- $\mathbf{q}_X = [0.7071, 0.7071, 0, 0]$ ($90°$ about $X$)
+- Turns about fixed axes: the first turn stands on the right
+
+**Find:** the quaternion for "$Z$ first, then $X$", its axis and angle, the direction of the tool axis afterwards, and the direction of the tool axis for "$X$ first, then $Z$".
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **Z first, then X.** $\mathbf{q}_A = \mathbf{q}_X \otimes \mathbf{q}_Z$. With $c = s = 0.7071$: $w = c \cdot c = 0.5$, $x = s \cdot c = 0.5$, $y = -s \cdot s = -0.5$, $z = c \cdot s = 0.5$. So $\mathbf{q}_A = [0.5, 0.5, -0.5, 0.5]$. ✅
+
+2. **Axis and angle.** $\theta = 2 \arccos 0.5 = 120°$. The axis is the vector part divided by $\sin 60°$: $(0.577, -0.577, 0.577)$, the diagonal $(1, -1, 1)/\sqrt{3}$. ✅
+
+3. **Tool axis, first order.** The turn about $Z$ leaves $(0, 0, 1)$ where it is; the turn about $X$ then takes it to $(0, -1, 0)$. $\mathbf{q}_A \otimes [0, 0, 0, 1] \otimes \mathbf{q}_A^*$ gives the same. ✅
+
+4. **The other order.** $\mathbf{q}_B = \mathbf{q}_Z \otimes \mathbf{q}_X = [0.5, 0.5, 0.5, 0.5]$, $120°$ about $(1, 1, 1)/\sqrt{3}$. The turn about $X$ takes $(0, 0, 1)$ to $(0, -1, 0)$, and the turn about $Z$ takes that to $(1, 0, 0)$. ✅
+
+5. **Answer and check.** <span data-check="0.5" data-unit="" data-tol="0.01" data-label="w of q_A" /> <span data-check="-0.5" data-unit="" data-tol="0.01" data-label="y of q_A" /> <span data-check="120" data-unit="°" data-tol="0.5" data-label="Angle of q_A" /> Both orders give a $120°$ turn, but about different axes: with $Z$ first the tool ends pointing along $-Y$; with $X$ first it ends along $+X$, $90°$ away. A unit test that checks only the angle of the turn would pass both programs. ✅
+
+</Steps>
+
+</details>
+
+### Problem 3: Gimbal lock on a pan-tilt-roll camera
+
+An inspection camera on a crawler has a pan-tilt-roll head: yaw ring outside, pitch ring in the middle, roll ring inside, as in the gimbal picture of this lesson. Its controller works in ZYX Euler angles. To look up a vertical shaft, the pitch ring tilts toward $90°$. The camera must turn steadily at 30 deg/s about its own $z$ axis.
+
+```text title="Problem 3: the head"
+  ┌─────────────────┐ yaw ring
+  │ ┌─────────────┐ │
+  │ │ pitch ring  │ │
+  │ │ ┌─────────┐ │ │
+  │ │ │roll ring│ │ │
+  │ │ └─────────┘ │ │
+  │ └─────────────┘ │
+  └─────────────────┘
+```
+
+**Given:**
+- Body turn rate $\omega_z = 30$ deg/s, with $\omega_x = \omega_y = 0$; roll angle $\varphi = 0$
+- ZYX Euler rates: $\dot{\psi} = (\omega_y \sin\varphi + \omega_z \cos\varphi) / \cos\theta$ and $\dot{\varphi} = \omega_x + (\omega_y \sin\varphi + \omega_z \cos\varphi) \tan\theta$
+- Yaw and roll motors: 360 deg/s at most
+
+**Find:** the yaw motor rate at a pitch of $60°$, $80°$ and $88°$, the roll motor rate at $88°$, and the pitch at which the yaw motor reaches its limit.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **The rates with $\varphi = 0$.** $\dot{\psi} = 30 / \cos\theta$ and $\dot{\varphi} = 30 \tan\theta$. ✅
+
+2. **At $60°$.** $\dot{\psi} = 30 / 0.5 = 60$ deg/s. ✅
+
+3. **At $80°$.** $\dot{\psi} = 30 / 0.1736 = 173$ deg/s. ✅
+
+4. **At $88°$.** $\dot{\psi} = 30 / 0.0349 = 860$ deg/s, and $\dot{\varphi} = 30 \times 28.6 = 859$ deg/s in the opposite sense. The two motors spin hard against each other, and the camera turns only 30 deg/s. ✅
+
+5. **Limit.** $\cos\theta = 30 / 360 = 0.0833$, so $\theta = 85.2°$. ✅
+
+6. **Answer and check.** <span data-check="60" data-unit="deg/s" data-label="Yaw rate at 60°" /> <span data-check="173" data-unit="deg/s" data-label="Yaw rate at 80°" /> <span data-check="860" data-unit="deg/s" data-label="Yaw rate at 88°" /> <span data-check="859" data-unit="deg/s" data-label="Roll rate at 88°" /> <span data-check="85.2" data-unit="°" data-tol="0.2" data-label="Pitch at the motor limit" /> Above $85.2°$ the head falls behind, and at $90°$ no motor rate is enough. Storing the orientation as a quaternion removes the division by zero from the software, but the three rings still lock: the fix is mechanical. Tilt the head on its mount so the working pitch stays near $45°$, or add a fourth ring. Check: at $\theta = 0$ the yaw rate is the body rate, 30 deg/s, because the yaw axis and the camera $z$ axis are then the same. ✅
+
+</Steps>
+
+</details>
+
+### Problem 4: The long way round
+
+A screwdriving robot holds its tool tilted $30°$ from vertical. The vision system sends the next orientation: the same tilt, turned $90°$ about the vertical axis. The wrist turns at most 90 deg/s, and the motion uses SLERP.
+
+```text title="Problem 4: two orientations"
+  q0 = [0.9659, 0, 0.2588, 0]
+  ┌──────────────┐  SLERP  ┌──────────────┐
+  │ tilt 30°     │ ──────► │ same tilt,   │
+  │ about Y      │         │ turned 90°   │
+  └──────────────┘         └──────────────┘
+  q1 = [-0.683, 0.183, -0.183, -0.683]
+```
+
+**Given:**
+- Start $\mathbf{q}_0 = [0.9659, 0, 0.2588, 0]$ ($30°$ about $Y$)
+- Target as sent $\mathbf{q}_1 = [-0.683, 0.183, -0.183, -0.683]$
+- Wrist speed 90 deg/s
+
+**Find:** the dot product, the angle of the turn and the move time the short way, the angle and the time if SLERP runs without the sign check, and the $w$ of the midpoint quaternion on the short way.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **Dot product.** $\mathbf{q}_0 \cdot \mathbf{q}_1 = 0.9659 \times (-0.683) + 0.2588 \times (-0.183) = -0.7071$. It is negative, so the target was sent with all four signs changed. ✅
+
+2. **Short way.** Change the sign: $\mathbf{q}_1 \to [0.683, -0.183, 0.183, 0.683]$, dot $+0.7071$, $\Omega = 45°$. The turn is $2\Omega = 90°$, which takes $90 / 90 = 1.0$ s. ✅
+
+3. **Without the check.** $\Omega = \arccos(-0.7071) = 135°$, a turn of $270°$ the other way round, which takes 3.0 s and swings the tool past everything around it. ✅
+
+4. **Midpoint.** At $t = 0.5$ both weights are $\sin 22.5° / \sin 45° = 0.5412$: $0.5412 \times ([0.9659, 0, 0.2588, 0] + [0.683, -0.183, 0.183, 0.683]) = [0.8924, -0.0990, 0.2391, 0.3696]$, length 1. ✅
+
+5. **Answer and check.** <span data-check="-0.7071" data-unit="" data-tol="0.001" data-label="Dot product" /> <span data-check="90" data-unit="°" data-tol="0.5" data-label="Turn, short way" /> <span data-check="1.0" data-unit="s" data-label="Time, short way" /> <span data-check="270" data-unit="°" data-tol="0.5" data-label="Turn without the sign check" /> <span data-check="3.0" data-unit="s" data-label="Time without the sign check" /> <span data-check="0.8924" data-unit="" data-tol="0.002" data-label="w of the midpoint" /> The two turns add to $360°$, the double cover. At the midpoint the tool axis points along $(0.354, 0.354, 0.866)$: still $30°$ from vertical ($\cos^{-1} 0.866$), turned $45°$ about the vertical, as half of the motion should be. ✅
+
+</Steps>
+
+</details>
+
 ## Summary
 
 <InArticleAd />
