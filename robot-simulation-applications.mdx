@@ -1196,6 +1196,176 @@ The Python simulator of this lesson is the right place to learn the algorithms. 
 
 Save every trajectory to a file (CSV or NumPy `.npz`) with the times, the joint angles, the joint velocities and the commanded position of the gripper. A saved trajectory can be replayed, compared with another plan, plotted, or given to a controller for a test on hardware, and none of these needs the planner to run again.
 
+## Engineering problems
+
+<InArticleAd />
+
+Problems 1 to 3 move from arms to a mobile robot: an AGV (automated guided vehicle) that carries parts between cells. The update in Problem 1 is the same time step as the simulator of this lesson, the new state from the old one. Problem 4 returns to the harvesting cell with real motor limits.
+
+### Problem 1: Odometry of a differential-drive AGV
+
+An AGV has two driven wheels on one axle and steers by driving them at different speeds. Its controller reads both wheel encoders every 50 ms and updates its pose: where it is and which way it points.
+
+```text title="Problem 1: the AGV from above"
+      ┌───────────────┐
+   ███│   left wheel  │
+      │       ● ──► x │ axle centre
+   ███│  right wheel  │
+      └───────────────┘
+        track b = 0.50 m
+```
+
+**Given:**
+- Wheel radius $r = 0.075$ m, track (distance between the wheels) $b = 0.50$ m
+- Encoders: 4096 counts per wheel turn
+- In each 50 ms sample: left 120 counts, right 150 counts, the same for 40 samples
+- Start pose $(0, 0)$, heading $0°$; midpoint update $x \mathrel{+}= \Delta s \cos(\theta + \Delta\theta/2)$, $y \mathrel{+}= \Delta s \sin(\theta + \Delta\theta/2)$, $\theta \mathrel{+}= \Delta\theta$
+
+**Find:** the distance of each wheel in one sample, the forward step and the turn of the AGV in one sample, its speed and the radius of its path, and its pose after 2 s.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **Wheel distances.** $s_L = 2\pi \times 0.075 \times 120 / 4096 = 13.81$ mm and $s_R = 2\pi \times 0.075 \times 150 / 4096 = 17.26$ mm. ✅
+
+2. **Step and turn.** $\Delta s = (s_L + s_R)/2 = 15.53$ mm and $\Delta\theta = (s_R - s_L)/b = 3.45 / 500 = 0.00690$ rad $= 0.396°$, to the left. ✅
+
+3. **Speed and radius.** $v = 15.53 / 0.05 = 0.311$ m/s, $\omega = 0.138$ rad/s, and the path radius $R = \Delta s / \Delta\theta = 2.25$ m. ✅
+
+4. **Pose after 40 samples.** $\theta = 40 \times 0.00690 = 0.276$ rad $= 15.8°$. Steady counts give an arc, so $x = R \sin\theta = 2.25 \sin 15.8° = 0.613$ m and $y = R(1 - \cos\theta) = 0.085$ m. Adding the 40 midpoint steps gives the same to 0.001 mm. ✅
+
+5. **Answer and check.** <span data-check="13.81" data-unit="mm" data-label="Left wheel distance per sample" /> <span data-check="17.26" data-unit="mm" data-label="Right wheel distance per sample" /> <span data-check="0.311" data-unit="m/s" data-label="Speed" /> <span data-check="2.25" data-unit="m" data-label="Path radius" /> <span data-check="0.613" data-unit="m" data-label="x after 2 s" /> <span data-check="0.085" data-unit="m" data-tol="0.002" data-label="y after 2 s" /> <span data-check="15.8" data-unit="°" data-tol="0.1" data-label="Heading after 2 s" /> The right wheel turns 25% more, so the AGV curves left, as the sign of $\Delta\theta$ says. Check the radius another way: the wheels are $R \pm b/2$ from the centre of the turn, and $(2.25 + 0.25)/(2.25 - 0.25) = 1.25 = 150/120$. ✅
+
+</Steps>
+
+</details>
+
+### Problem 2: Drift from a wheel 0.5% too large
+
+The right tyre of the AGV was changed. The new one is 0.5% larger in diameter than the value in the firmware. The controller drives "straight" by keeping the counts of the two wheels equal, and it believes it has gone 20 m straight down an aisle.
+
+```text title="Problem 2: what odometry believes"
+  start ●══════════════════► 20 m straight
+         ╲
+          ╲  real path curves away
+           ╲
+            ● real end
+```
+
+**Given:**
+- Track $b = 0.50$ m
+- Both wheels: equal counts, which the firmware reads as 20.00 m each
+- Right wheel really travels 0.5% more than the firmware thinks
+- Lane tolerance: 20 mm sideways
+
+**Find:** the real heading error after 20 m, the real sideways error, and the distance between floor markers (where the AGV resets its pose) that keeps the sideways error under 20 mm.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **Real wheel distances.** Left 20.00 m, right $1.005 \times 20.00 = 20.10$ m; the centre travels 20.05 m. ✅
+
+2. **Heading error.** $\Delta\theta = (20.10 - 20.00)/0.50 = 0.200$ rad $= 11.5°$. ✅
+
+3. **Sideways error.** The path is an arc of radius $R = 20.05 / 0.200 = 100.25$ m. Sideways: $R(1 - \cos 0.2) = 2.00$ m. Along the aisle: $R \sin 0.2 = 19.92$ m. ✅
+
+4. **Marker spacing.** The curvature is $k = 0.200 / 20.05 = 0.00998$ per metre, and for a short distance $s$ the sideways error is about $k s^2 / 2$. For 20 mm: $s = \sqrt{2 \times 0.02 / 0.00998} = 2.00$ m. ✅
+
+5. **Answer and check.** <span data-check="11.5" data-unit="°" data-tol="0.1" data-label="Heading error after 20 m" /> <span data-check="2.00" data-unit="m" data-label="Sideways error after 20 m" /> <span data-check="2.00" data-unit="m" data-label="Marker spacing for 20 mm" /> A half-percent error that no one would see on the tyre puts the AGV 2 m off course in one aisle. The heading error grows in proportion to the distance and the sideways error with its square: half the distance, a quarter of the error. Measure the real wheel diameters after each tyre change (drive a measured square both ways and compare), and use a gyro for heading; floor markers then correct what is left. ✅
+
+</Steps>
+
+</details>
+
+### Problem 3: A safety field for an AGV
+
+People walk in the aisles where the AGV drives. It must see a person in its path early enough to stop before contact. ISO 3691-4 sets the rules for such vehicles; this problem works out the distances its protective field must cover.
+
+```text title="Problem 3: the field in front"
+       ┌────────┐
+       │ field  │ length L
+       │        │
+       └───┬────┘
+       ┌───┴────┐
+       │  AGV   │ 0.6 m wide
+       └────────┘
+```
+
+**Given:**
+- Speed 1.5 m/s
+- Response time 0.25 s (scanner 0.10 s, controller and brake 0.15 s)
+- Braking 1.0 m/s² with a full load
+- Allowance 0.10 m for measurement error; 0.10 m each side of the 0.6 m body
+- Cheaper option: an ultrasonic sensor with a 1.0 m range and a beam of $\pm 15°$
+
+**Find:** the stopping distance, the length and width of the protective field, the top speed allowed with the 1.0 m ultrasonic sensor, and the width of its beam at 1.0 m.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **Stopping distance.** $v t_r + v^2/(2a) = 1.5 \times 0.25 + 1.5^2 / 2 = 0.375 + 1.125 = 1.50$ m. ✅
+
+2. **Field.** Length $1.50 + 0.10 = 1.60$ m; width $0.6 + 2 \times 0.1 = 0.8$ m. ✅
+
+3. **Speed for a 1.0 m field.** $v^2/2 + 0.25 v + 0.10 = 1.0$, so $v = -0.25 + \sqrt{0.0625 + 1.8} = 1.11$ m/s. ✅
+
+4. **Beam width.** $2 \times 1.0 \times \tan 15° = 0.54$ m, narrower than the 0.8 m path. The beam is 0.8 m wide only at $0.4 / \tan 15° = 1.49$ m, beyond its range. ✅
+
+5. **Answer and check.** <span data-check="1.50" data-unit="m" data-label="Stopping distance" /> <span data-check="1.60" data-unit="m" data-label="Field length" /> <span data-check="0.8" data-unit="m" data-label="Field width" /> <span data-check="1.11" data-unit="m/s" data-label="Top speed with the 1.0 m sensor" /> <span data-check="0.54" data-unit="m" data-label="Beam width at 1.0 m" /> Braking takes three quarters of the distance, so a better brake or a lighter load helps more than a faster scanner. The ultrasonic sensor fails on width as well as range: a leg at the corner of the path is outside its beam. Keep it for slow docking, and use a safety-rated laser scanner for the protective field. ✅
+
+</Steps>
+
+</details>
+
+### Problem 4: The real cycle time of the harvesting cell
+
+The harvesting simulation of this lesson shows 3 s per fruit, but its arms have no motor. The team now adds the motor limits of the trajectory lesson and checks the cell against the farm's demand and its cost.
+
+```text title="Problem 4: one fruit"
+ ┌───────┬────┬────────┬───────┬────────┐
+ │ reach │pick│ carry  │release│ return │
+ └───────┴────┴────────┴───────┴────────┘
+```
+
+**Given:**
+- Largest joint move in each segment: reach 140°, carry 266.3° (from the simulation), return 126.3°
+- Each segment is a trapezoid on its largest joint: 120 deg/s, 300 deg/s²; the other joint finishes in the same time
+- Pick 0.5 s, release 0.3 s; all arms take the same time per fruit
+- Fruit given to the three arms in the simulation: 4, 2 and 5
+- Demand 12,000 fruit in a 10 h day
+- Cell cost USD 120,000; it replaces 4 pickers at USD 1,500 a month each; running cost USD 900 a month
+
+**Find:** the time of each move, the time per fruit, the fruit an hour for one arm and for three equal arms, the rate with the simulation's 4, 2 and 5 split, and the months to pay back.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **Ramps.** Each move ramps up and down in $2 \times 0.4 = 0.8$ s and covers 48° doing it. ✅
+
+2. **Move times.** Reach $0.8 + (140 - 48)/120 = 1.57$ s; carry $0.8 + (266.3 - 48)/120 = 2.62$ s; return $0.8 + (126.3 - 48)/120 = 1.45$ s. ✅
+
+3. **Time per fruit.** $1.567 + 0.5 + 2.619 + 0.3 + 1.453 = 6.44$ s, more than twice the 3 s the simulation showed. ✅
+
+4. **Output.** One arm: $3600 / 6.44 = 559$ fruit an hour; three equal arms: 1677 an hour, above the 1200 an hour the farm needs. ✅
+
+5. **Uneven split.** The arm with 5 fruit sets the pace: 11 fruit take $5 \times 6.44 = 32.2$ s, so $11 \times 3600 / 32.2 = 1230$ fruit an hour. ✅
+
+6. **Payback.** $4 \times 1500 - 900 = 5100$ USD a month, so $120{,}000 / 5100 = 23.5$ months. ✅
+
+7. **Answer and check.** <span data-check="2.62" data-unit="s" data-label="Time of the carry move" /> <span data-check="6.44" data-unit="s" data-label="Time per fruit" /> <span data-check="559" data-unit="fruit/h" data-label="One arm" /> <span data-check="1677" data-unit="fruit/h" data-label="Three equal arms" /> <span data-check="1230" data-unit="fruit/h" data-label="With the 4, 2, 5 split" /> <span data-check="23.5" data-unit="months" data-label="Payback" /> The cell still meets the demand, but only by 2.5% with the split the simulation chose. Better task allocation is worth more here than a faster motor: an even split gives 36% more fruit. The carry is the longest move because the shoulder goes from 123.9° to -142.4°; a shoulder free to pass 180° would make the same move in 93.7°. ✅
+
+</Steps>
+
+</details>
+
 ## Course Summary
 
 <InArticleAd />
